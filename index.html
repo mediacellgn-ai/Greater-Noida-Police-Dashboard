@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UP Police Crime & Alert Intelligence Dashboard</title>
+  <script src="https://tailwindcss.com"></script>
+  <script src="https://cloudflare.com"></script>
+  <style>
+    body { background-color: #0b1120; color: #f1f5f9; font-family: 'Segoe UI', system-ui, sans-serif; }
+    .card-bg { background: rgba(30, 41, 59, 0.75); border: 1px solid rgba(148, 163, 184, 0.15); backdrop-filter: blur(8px); }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+  </style>
+</head>
+<body class="min-h-screen p-4 md:p-6">
+
+  <div class="max-w-7xl mx-auto">
+    <!-- Top Header -->
+    <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 border-b border-slate-800 pb-5 mb-6">
+      <div>
+        <div class="flex items-center gap-2">
+          <span id="statusDot" class="h-2.5 w-2.5 rounded-full bg-amber-400"></span>
+          <span id="syncStatus" class="text-xs font-semibold text-amber-400 uppercase tracking-wider">Waiting for Google Sheet CSV...</span>
+        </div>
+        <h1 class="text-2xl md:text-3xl font-bold text-white mt-1">UP Police Crime & News Intelligence Database</h1>
+        <p class="text-slate-400 text-sm">District-Wise, Thana-Wise & Crime-Type Automated Command Center</p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <label class="flex items-center gap-2 text-xs text-slate-300 card-bg px-3 py-2 rounded-lg cursor-pointer">
+          <input type="checkbox" id="autoSyncToggle" checked class="accent-indigo-500 w-4 h-4">
+          <span>Auto-Sync (60s)</span>
+        </label>
+        <button onclick="fetchLiveSheet()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-medium px-3.5 py-2 rounded-lg transition">
+          ↻ Sync Now
+        </button>
+        <button onclick="openModal()" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-4 py-2 rounded-lg shadow-lg transition">
+          ⚙ Connect Google Sheet CSV
+        </button>
+      </div>
+    </div>
+
+    <!-- Stats Cards -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+      <div class="card-bg p-4 rounded-xl">
+        <p class="text-slate-400 text-xs uppercase font-medium">Total Unique Records</p>
+        <h2 id="statTotal" class="text-2xl font-bold text-white mt-1">0</h2>
+      </div>
+      <div class="card-bg p-4 rounded-xl">
+        <p class="text-slate-400 text-xs uppercase font-medium">Fight / Assault (झगड़ा)</p>
+        <h2 id="statFight" class="text-2xl font-bold text-rose-400 mt-1">0</h2>
+      </div>
+      <div class="card-bg p-4 rounded-xl">
+        <p class="text-slate-400 text-xs uppercase font-medium">Theft / Robbery (चोरी/लूट)</p>
+        <h2 id="statTheft" class="text-2xl font-bold text-amber-400 mt-1">0</h2>
+      </div>
+      <div class="card-bg p-4 rounded-xl">
+        <p class="text-slate-400 text-xs uppercase font-medium">Police Action / Arrest</p>
+        <h2 id="statPolice" class="text-2xl font-bold text-emerald-400 mt-1">0</h2>
+      </div>
+    </div>
+
+    <!-- 9 Thanas Quick Pills -->
+    <div class="card-bg p-4 rounded-xl mb-6">
+      <div class="flex justify-between items-center mb-3">
+        <p class="text-xs text-slate-400 uppercase font-semibold">Greater Noida 9 Thanas Quick Filter</p>
+        <div class="flex gap-2">
+          <button onclick="setView('cards')" id="btnCards" class="text-xs px-2.5 py-1 rounded bg-indigo-600 text-white">Card View</button>
+          <button onclick="setView('table')" id="btnTable" class="text-xs px-2.5 py-1 rounded bg-slate-800 text-slate-300">Database Table (A-Z)</button>
+        </div>
+      </div>
+      <div id="thanaPills" class="flex flex-wrap gap-2"></div>
+    </div>
+
+    <!-- Advanced Filter & A-Z Sort Bar -->
+    <div class="grid grid-cols-1 md:grid-cols-5 gap-3 mb-6">
+      <input type="text" id="searchInput" oninput="applyFilters()" placeholder="खोजें: आरोपी, थाना या घटना..." 
+        class="md:col-span-2 bg-slate-900 border border-slate-700 text-white text-sm rounded-lg px-3.5 py-2.5 focus:outline-none focus:border-indigo-500">
+      
+      <select id="districtFilter" onchange="applyFilters()" class="bg-slate-900 border border-slate-700 text-white text-sm rounded-lg px-3 py-2.5">
+        <option value="ALL">All Districts (सभी जिले)</option>
+      </select>
+
+      <select id="crimeFilter" onchange="applyFilters()" class="bg-slate-900 border border-slate-700 text-white text-sm rounded-lg px-3 py-2.5">
+        <option value="ALL">All Crime Types (सभी अपराध)</option>
+        <option value="Fight">Fight / Assault (झगड़ा/मारपीट)</option>
+        <option value="Theft">Theft / Robbery (चोरी/लूट)</option>
+        <option value="Murder">Murder / Attempt (हत्या)</option>
+        <option value="Fraud">Fraud (धोखाधड़ी)</option>
+        <option value="Police">Police Action (पुलिस कार्रवाई)</option>
+      </select>
+
+      <select id="sortSelect" onchange="applyFilters()" class="bg-slate-900 border border-slate-700 text-indigo-300 text-sm font-medium rounded-lg px-3 py-2.5">
+        <option value="NEWEST">Sort: Newest First</option>
+        <option value="DISTRICT_AZ">Sort: District (A → Z)</option>
+        <option value="THANA_AZ">Sort: Thana (A → Z)</option>
+        <option value="CRIME_AZ">Sort: Crime Type (A → Z)</option>
+      </select>
+    </div>
+
+    <!-- Card View Container -->
+    <div id="alertsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+
+    <!-- Table View Container -->
+    <div id="tableContainer" class="hidden card-bg rounded-xl overflow-x-auto">
+      <table class="w-full text-left border-collapse text-sm">
+        <thead>
+          <tr class="border-b border-slate-700 bg-slate-800/80 text-slate-300 text-xs uppercase">
+            <th class="p-3">Date</th>
+            <th class="p-3">District</th>
+            <th class="p-3">Thana</th>
+            <th class="p-3">Crime Type</th>
+            <th class="p-3">Accused</th>
+            <th class="p-3">Summary</th>
+            <th class="p-3">Photo / Link</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody" class="divide-y divide-slate-800"></tbody>
+      </table>
+    </div>
+
+    <!-- Empty State -->
+    <div id="emptyState" class="hidden text-center py-16 card-bg rounded-xl">
+      <h3 class="text-lg font-semibold text-slate-200">कोई रिकॉर्ड नहीं मिला (No Records Found)</h3>
+      <p class="text-slate-400 text-sm mt-1">ऊपर <b>"Connect Google Sheet CSV"</b> पर क्लिक करें और अपनी शीट का Published CSV लिंक पेस्ट करें।</p>
+    </div>
+  </div>
+
+  <!-- CSV Setup Modal -->
+  <div id="csvModal" class="hidden fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-6 shadow-2xl">
+      <h2 class="text-lg font-bold text-white mb-2">Connect Google Sheet (Published CSV)</h2>
+      <p class="text-slate-400 text-xs mb-4 leading-relaxed">
+        अपनी <b>GreNo_Crime_Database</b> शीट में <b>File → Share → Publish to web</b> खोलें, <b>Sheet1</b> और <b>Comma-separated values (.csv)</b> चुनकर प्राप्त लिंक यहाँ पेस्ट करें:
+      </p>
+      <input type="url" id="csvUrlInput" placeholder="https://google.com" 
+        class="w-full bg-slate-950 border border-slate-700 text-white text-sm rounded-lg px-3.5 py-2.5 mb-4 focus:outline-none focus:border-indigo-500">
+      <div class="flex justify-end gap-3">
+        <button onclick="closeModal()" class="px-4 py-2 text-xs text-slate-400 hover:text-white">Cancel</button>
+        <button onclick="saveCsvUrl()" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-5 py-2.5 rounded-lg">
+          Save & Load Live Data
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const THANAS = ["ALL", "Knowledge Park", "Beta 2", "Rabupura", "Ecotech 1", "Jewar", "Kasna", "Dadri", "Jarcha", "Dankaur", "Greater Noida"];
+    let allRecords = [];
+    let selectedThana = "ALL";
+    let currentView = "cards";
+
+    function setView(view) {
+      currentView = view;
+      document.getElementById("btnCards").className = view === "cards" ? "text-xs px-2.5 py-1 rounded bg-indigo-600 text-white" : "text-xs px-2.5 py-1 rounded bg-slate-800 text-slate-300";
+      document.getElementById("btnTable").className = view === "table" ? "text-xs px-2.5 py-1 rounded bg-indigo-600 text-white" : "text-xs px-2.5 py-1 rounded bg-slate-800 text-slate-300";
+      applyFilters();
+    }
+
+    function populateDistrictDropdown() {
+      const select = document.getElementById("districtFilter");
+      const currentVal = select.value;
+      const districts = [...new Set(allRecords.map(r => (r.District || "").trim()).filter(Boolean))].sort();
+      select.innerHTML = `<option value="ALL">All Districts (${districts.length})</option>` + 
+        districts.map(d => `<option value="${d}">${d}</option>`).join("");
+      if (districts.includes(currentVal)) select.value = currentVal;
+    }
+
+    function renderPills() {
+      const container = document.getElementById("thanaPills");
+      container.innerHTML = THANAS.map(thana => {
+        const active = selectedThana === thana;
+        const count = thana === "ALL" ? allRecords.length : allRecords.filter(r => (r.Thana || "").toLowerCase().includes(thana.toLowerCase())).length;
+        return `<button onclick="selectThana('${thana}')" 
+          class="px-3 py-1.5 rounded-full text-xs font-medium transition ${active ? 'bg-indigo-600 text-white shadow' : 'bg-slate-800/90 text-slate-300 hover:bg-slate-700 border border-slate-700'}">
+          ${thana === "ALL" ? "All Thanas" : thana} (${count})
+        </button>`;
+      }).join("");
+    }
+
